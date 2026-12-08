@@ -872,12 +872,12 @@ if df_all is not None and not df_all.empty:
 
         fig.update_yaxes(
             title_text="",
-            ticklabelposition="inside",
             tickfont=dict(color="#0f172a", size=9),
-            showline=False,
+            ticksuffix="°",
+            showline=True,
+            linecolor="#cbd5e1",
             gridcolor="#cbd5e1",
             fixedrange=True,
-            automargin=False,
             row=3,
             col=1,
         )
@@ -911,20 +911,19 @@ if df_all is not None and not df_all.empty:
 
     bft_ticks = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
     bft_stretched_vals = [bft_to_stretched(b) for b in bft_ticks]
-    bft_labels_compact = [f"{b} Bft" for b in bft_ticks]
+    bft_labels_compact = [f"{b} Bft" if b in (0, 3, 6, 9) else f"{b}" for b in bft_ticks]
 
     fig.update_yaxes(
         title_text="",
         range=[0, top_y_limit],
         tickvals=bft_stretched_vals,
         ticktext=bft_labels_compact,
-        ticklabelposition="inside",
-        tickfont=dict(color="#0f172a", size=9.5),
-        showline=False,
+        tickfont=dict(color="#0f172a", size=9),
+        showline=True,
+        linecolor="#cbd5e1",
         gridcolor="#cbd5e1",
         zerolinecolor="#cbd5e1",
         fixedrange=True,
-        automargin=False,
         row=1,
         col=1,
     )
@@ -934,12 +933,11 @@ if df_all is not None and not df_all.empty:
         range=[-35, 395],
         tickvals=[0, 90, 180, 270, 360],
         ticktext=["N", "E", "S", "W", "N"],
-        ticklabelposition="inside",
-        tickfont=dict(color="#0f172a", size=9.5),
-        showline=False,
+        tickfont=dict(color="#0f172a", size=9),
+        showline=True,
+        linecolor="#cbd5e1",
         gridcolor="#cbd5e1",
         fixedrange=True,
-        automargin=False,
         row=2,
         col=1,
     )
@@ -991,7 +989,7 @@ if df_all is not None and not df_all.empty:
         dragmode=False,
         hovermode="x unified",
         showlegend=False,
-        margin=dict(l=0, r=2, t=30, b=15),
+        margin=dict(l=30, r=4, t=30, b=15),
     )
 
     st.plotly_chart(
