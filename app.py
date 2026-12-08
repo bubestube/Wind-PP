@@ -212,6 +212,12 @@ st.markdown(
     div[data-testid="stHorizontalBlock"]:has(.mobile-nav-btn) div[data-testid="stButton"] {
         width: 100% !important;
     }
+    div[data-testid="stPlotlyChart"] {
+        padding-left: 0 !important;
+        padding-right: 0 !important;
+        margin-left: 0 !important;
+        margin-right: 0 !important;
+    }
     </style>
     """,
     unsafe_allow_html=True,
@@ -866,10 +872,12 @@ if df_all is not None and not df_all.empty:
 
         fig.update_yaxes(
             title_text="",
+            ticklabelposition="inside",
             tickfont=dict(color="#0f172a", size=9),
             showline=False,
             gridcolor="#cbd5e1",
             fixedrange=True,
+            automargin=False,
             row=3,
             col=1,
         )
@@ -910,11 +918,13 @@ if df_all is not None and not df_all.empty:
         range=[0, top_y_limit],
         tickvals=bft_stretched_vals,
         ticktext=bft_labels_compact,
+        ticklabelposition="inside",
         tickfont=dict(color="#0f172a", size=9.5),
         showline=False,
         gridcolor="#cbd5e1",
         zerolinecolor="#cbd5e1",
         fixedrange=True,
+        automargin=False,
         row=1,
         col=1,
     )
@@ -924,10 +934,12 @@ if df_all is not None and not df_all.empty:
         range=[-35, 395],
         tickvals=[0, 90, 180, 270, 360],
         ticktext=["N", "E", "S", "W", "N"],
+        ticklabelposition="inside",
         tickfont=dict(color="#0f172a", size=9.5),
         showline=False,
         gridcolor="#cbd5e1",
         fixedrange=True,
+        automargin=False,
         row=2,
         col=1,
     )
@@ -979,7 +991,7 @@ if df_all is not None and not df_all.empty:
         dragmode=False,
         hovermode="x unified",
         showlegend=False,
-        margin=dict(l=22, r=10, t=30, b=15),
+        margin=dict(l=0, r=2, t=30, b=15),
     )
 
     st.plotly_chart(
