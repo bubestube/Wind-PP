@@ -219,6 +219,22 @@ st.markdown(
         margin-left: 0 !important;
         margin-right: 0 !important;
     }
+
+    /* High-contrast Monthly / Yearly tabs on mobile dark/light OS themes */
+    div[data-testid="stTabs"] button[role="tab"],
+    div[data-testid="stTabs"] button[role="tab"] p,
+    div[data-testid="stTabs"] button[role="tab"] span {
+        color: #0f172a !important;
+        opacity: 1 !important;
+        font-weight: 600 !important;
+    }
+    div[data-testid="stTabs"] button[role="tab"][aria-selected="true"],
+    div[data-testid="stTabs"] button[role="tab"][aria-selected="true"] p,
+    div[data-testid="stTabs"] button[role="tab"][aria-selected="true"] span {
+        color: #dc2626 !important;
+        opacity: 1 !important;
+        font-weight: 700 !important;
+    }
     </style>
     """,
     unsafe_allow_html=True,
