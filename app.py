@@ -220,19 +220,21 @@ st.markdown(
         margin-right: 0 !important;
     }
 
-    /* High-contrast Monthly / Yearly tabs on mobile dark/light OS themes */
-    div[data-testid="stTabs"] button[role="tab"],
-    div[data-testid="stTabs"] button[role="tab"] p,
-    div[data-testid="stTabs"] button[role="tab"] span {
+    /* High-contrast Monthly / Yearly segmented control on mobile */
+    div[data-testid="stSegmentedControl"] button {
+        background-color: #ffffff !important;
         color: #0f172a !important;
+        -webkit-text-fill-color: #0f172a !important;
+        border: 1px solid #cbd5e1 !important;
         opacity: 1 !important;
         font-weight: 600 !important;
     }
-    div[data-testid="stTabs"] button[role="tab"][aria-selected="true"],
-    div[data-testid="stTabs"] button[role="tab"][aria-selected="true"] p,
-    div[data-testid="stTabs"] button[role="tab"][aria-selected="true"] span {
+    div[data-testid="stSegmentedControl"] button[aria-pressed="true"],
+    div[data-testid="stSegmentedControl"] button[aria-selected="true"] {
+        background-color: #fee2e2 !important;
         color: #dc2626 !important;
-        opacity: 1 !important;
+        -webkit-text-fill-color: #dc2626 !important;
+        border-color: #dc2626 !important;
         font-weight: 700 !important;
     }
     </style>
@@ -1033,7 +1035,12 @@ if df_all is not None and not df_all.empty:
 
     df_monthly, df_yearly = compute_period_stats(df_all)
 
-    tab_month, tab_year = st.tabs(["📅 Monthly", "📆 Yearly"])
+    stats_view = st.segmented_control(
+        "Period",
+        options=["📅 Monthly", "📆 Yearly"],
+        default="📅 Monthly",
+        label_visibility="collapsed",
+    )
 
     col_cfg = {
         "Peak Mean (kts)": st.column_config.NumberColumn(format="%.1f"),
@@ -1042,10 +1049,9 @@ if df_all is not None and not df_all.empty:
         "Min Temp (C)": st.column_config.NumberColumn(format="%.1f"),
     }
 
-    with tab_month:
-        st.dataframe(df_monthly, use_container_width=True, column_config=col_cfg)
-
-    with tab_year:
+    if stats_view == "📆 Yearly":
         st.dataframe(df_yearly, use_container_width=True, column_config=col_cfg)
+    else:
+        st.dataframe(df_monthly, use_container_width=True, column_config=col_cfg)
 else:
     st.info("No data file found yet.")
