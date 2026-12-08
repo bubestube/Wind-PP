@@ -913,7 +913,7 @@ if df_all is not None and not df_all.empty:
 
     bft_ticks = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
     bft_stretched_vals = [bft_to_stretched(b) for b in bft_ticks]
-    bft_labels_compact = [f"{b} Bft" if b in (0, 3, 6, 9) else f"{b}" for b in bft_ticks]
+    bft_labels_compact = [f"{b} Bft" for b in bft_ticks]
 
     fig.update_yaxes(
         title_text="",
