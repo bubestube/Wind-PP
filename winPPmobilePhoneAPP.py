@@ -57,6 +57,30 @@ def deg_to_major_dir(deg_series):
     return out
 
 
+def resample_equal_density(df_slice, rule):
+    """Resample with circular mean on direction so every window matches 6h visual density."""
+    df_tmp = df_slice.set_index("timestamp").copy()
+    rad = np.deg2rad(df_tmp["direzione_deg"])
+    df_tmp["_sin"] = np.sin(rad)
+    df_tmp["_cos"] = np.cos(rad)
+
+    agg_dict = {
+        "velocita_knots": "mean",
+        "raffica_knots": "max",
+        "_sin": "mean",
+        "_cos": "mean",
+    }
+    if "temperatura_c" in df_tmp.columns:
+        agg_dict["temperatura_c"] = "mean"
+
+    df_agg = df_tmp.resample(rule).agg(agg_dict)
+    df_res = df_agg.interpolate(method="time", limit=3).dropna(subset=["velocita_knots"])
+    df_res["direzione_deg"] = (np.rad2deg(np.arctan2(df_res["_sin"], df_res["_cos"])) + 360.0) % 360.0
+    df_res = df_res.drop(columns=["_sin", "_cos"]).reset_index()
+    df_res["direzione_cardinal"] = df_res["direzione_deg"].apply(deg_to_cardinal)
+    return df_res
+
+
 # Continuous Beaufort Color Scale for Horizontal Area Fill
 WIND_COLORSCALE_SMOOTH = [
     [0.00, "#ffffff"],  # 0 Bft
@@ -188,6 +212,31 @@ st.markdown(
     div[data-testid="stHorizontalBlock"]:has(.mobile-nav-btn) div[data-testid="stButton"] {
         width: 100% !important;
     }
+    div[data-testid="stPlotlyChart"],
+    div[data-testid="stPlotlyChart"] > div {
+        padding-left: 0 !important;
+        padding-right: 0 !important;
+        margin-left: 0 !important;
+        margin-right: 0 !important;
+    }
+
+    /* High-contrast Monthly / Yearly segmented control on mobile */
+    div[data-testid="stSegmentedControl"] button {
+        background-color: #ffffff !important;
+        color: #0f172a !important;
+        -webkit-text-fill-color: #0f172a !important;
+        border: 1px solid #cbd5e1 !important;
+        opacity: 1 !important;
+        font-weight: 600 !important;
+    }
+    div[data-testid="stSegmentedControl"] button[aria-pressed="true"],
+    div[data-testid="stSegmentedControl"] button[aria-selected="true"] {
+        background-color: #fee2e2 !important;
+        color: #dc2626 !important;
+        -webkit-text-fill-color: #dc2626 !important;
+        border-color: #dc2626 !important;
+        font-weight: 700 !important;
+    }
     </style>
     """,
     unsafe_allow_html=True,
@@ -270,6 +319,10 @@ if df_all is not None and not df_all.empty:
     t_global_max = df_all["timestamp"].max()
     t_global_min = df_all["timestamp"].min()
 
+    # Detect native sampling interval (in minutes) so all views match 6h point density
+    diffs_min = df_all["timestamp"].diff().dropna().dt.total_seconds() / 60.0
+    base_step_min = max(1, int(round(diffs_min.median()))) if not diffs_min.empty else 5
+
     speed_bg, speed_fg = get_wg_badge(latest["velocita_knots"])
     gust_bg, gust_fg = get_wg_badge(latest["raffica_knots"])
     temp_val = latest.get("temperatura_c")
@@ -333,51 +386,14 @@ if df_all is not None and not df_all.empty:
         st.session_state.window_end_time = t_global_max.to_pydatetime()
     if "window_span_hours" not in st.session_state:
         st.session_state.window_span_hours = 12
-    if "is_portrait_mode" not in st.session_state:
-        st.session_state.is_portrait_mode = True
 
-    # Controls row: Width selector & Color-changing Portrait button toggle
-    ctrl_col1, ctrl_col2 = st.columns([1.6, 1.4])
-    with ctrl_col1:
-        st.session_state.window_span_hours = st.selectbox(
-            "Window Width:",
-            options=[6, 12, 24, 72, 168, 720],
-            index=1,
-            format_func=lambda h: f"{h}h" if h < 24 else f"{h//24}d",
-        )
-    with ctrl_col2:
-        st.markdown(
-            '<div style="font-size:0.75rem; font-weight:600; color:#475569; margin-bottom:2px;">Layout Mode:</div>',
-            unsafe_allow_html=True,
-        )
-
-        btn_bg = "#16a34a" if st.session_state.is_portrait_mode else "#dc2626"
-        st.markdown(
-            f"""
-            <style>
-            div.stButton > button#modeToggleBtn {{
-                background-color: {btn_bg} !important;
-                color: #ffffff !important;
-                border: 2px solid #ffffff !important;
-                box-shadow: 0 0 0 1px {btn_bg} !important;
-            }}
-            div.stButton > button#modeToggleBtn:hover {{
-                opacity: 0.95 !important;
-                color: #ffffff !important;
-            }}
-            </style>
-            """,
-            unsafe_allow_html=True,
-        )
-
-        if st.button(
-            "📱 Portrait Mode" if st.session_state.is_portrait_mode else "💻 Landscape Mode",
-            key="modeToggleBtn",
-        ):
-            st.session_state.is_portrait_mode = not st.session_state.is_portrait_mode
-            st.rerun()
-
-    is_portrait_mode = st.session_state.is_portrait_mode
+    # Window width selector
+    st.session_state.window_span_hours = st.selectbox(
+        "Window Width:",
+        options=[6, 12, 24, 72, 168, 720],
+        index=1,
+        format_func=lambda h: f"{h}h" if h < 24 else f"{h//24}d",
+    )
 
     # Horizontal navigation button bar
     btn_cols = st.columns(5)
@@ -423,39 +439,14 @@ if df_all is not None and not df_all.empty:
     min_slider = (t_global_min + pd.Timedelta(hours=span_h)).to_pydatetime()
     max_slider = t_global_max.to_pydatetime()
 
-    # 30-min sampling for portrait mode at 24h, 15-min for landscape mode
-    if is_portrait_mode:
-        if span_h >= 720:
-            slider_freq = "12h"
-            resample_rule = "12h"
-        elif span_h >= 168:
-            slider_freq = "6h"
-            resample_rule = "6h"
-        elif span_h >= 72:
-            slider_freq = "2h"
-            resample_rule = "2h"
-        elif span_h >= 24:
-            slider_freq = "30min"
-            resample_rule = "30min"
-        else:
-            slider_freq = "15min"
-            resample_rule = None
+    # Proportional resampling: keeps exact same number of data points across screen as 6h view
+    if span_h <= 6:
+        resample_rule = None
+        slider_freq = "15min"
     else:
-        if span_h >= 720:
-            slider_freq = "3h"
-            resample_rule = "3h"
-        elif span_h >= 168:
-            slider_freq = "1h"
-            resample_rule = "1h"
-        elif span_h >= 72:
-            slider_freq = "30min"
-            resample_rule = "30min"
-        elif span_h >= 24:
-            slider_freq = "15min"
-            resample_rule = None
-        else:
-            slider_freq = "15min"
-            resample_rule = None
+        scaled_min = max(base_step_min, int(round(base_step_min * (span_h / 6.0))))
+        resample_rule = f"{scaled_min}min"
+        slider_freq = f"{max(15, scaled_min)}min"
 
     v_end = min(pd.to_datetime(st.session_state.window_end_time), t_global_max)
     v_start = v_end - pd.Timedelta(hours=span_h)
@@ -494,15 +485,7 @@ if df_all is not None and not df_all.empty:
         df_slice = df_all.tail(20).copy()
 
     if resample_rule is not None and not df_slice.empty:
-        df_agg = df_slice.set_index("timestamp").resample(resample_rule).agg({
-            "velocita_knots": "mean",
-            "raffica_knots": "max",
-            "direzione_deg": "mean",
-            "temperatura_c": "mean",
-        })
-        df_resampled = df_agg.interpolate(method="time", limit=3).dropna(subset=["velocita_knots"]).reset_index()
-        df_resampled["direzione_cardinal"] = df_resampled["direzione_deg"].apply(deg_to_cardinal)
-        df_slice = df_resampled
+        df_slice = resample_equal_density(df_slice, resample_rule)
 
     df_slice["velocita_bft"] = knots_to_bft(df_slice["velocita_knots"])
     df_slice["raffica_bft"] = knots_to_bft(df_slice["raffica_knots"])
@@ -520,6 +503,7 @@ if df_all is not None and not df_all.empty:
     )
     top_y_limit = max(bft_to_stretched(7.5), max_observed_y * 1.14)
 
+    # Uniform 6h density for labels and arrows across all views
     speed_labels = [""] * len(df_plot_lines)
     gust_labels = [""] * len(df_plot_lines)
     labeled_speed_points = []
@@ -531,7 +515,7 @@ if df_all is not None and not df_all.empty:
         f_idx = valid_indices[0]
         v0 = df_plot_lines.loc[f_idx, "velocita_knots"]
         d0 = df_plot_lines.loc[f_idx, "direzione_deg"]
-        speed_labels[f_idx] = f"{v0:.0f}" if span_h >= 24 else f"{v0:.1f}"
+        speed_labels[f_idx] = f"{v0:.1f}"
         labeled_speed_points.append({
             "timestamp": df_plot_lines.loc[f_idx, "timestamp"],
             "velocita_plot_y": df_plot_lines.loc[f_idx, "velocita_plot_y"],
@@ -553,16 +537,8 @@ if df_all is not None and not df_all.empty:
         y_arr = df_plot_lines["velocita_plot_y"].to_numpy()
         t_arr = df_plot_lines["timestamp"].to_numpy()
 
-        if span_h >= 720:
-            min_pts_step, max_pts_step, delta_threshold = 4, 12, 1.0
-        elif span_h >= 168:
-            min_pts_step, max_pts_step, delta_threshold = 3, 10, 1.0
-        elif span_h >= 72:
-            min_pts_step, max_pts_step, delta_threshold = 2, 8, 1.0
-        elif span_h >= 24:
-            min_pts_step, max_pts_step, delta_threshold = 2, 6, 0.5
-        else:
-            min_pts_step, max_pts_step, delta_threshold = 2, 5, 0.5
+        # Exact 6h label spacing parameters for every window width
+        min_pts_step, max_pts_step, delta_threshold = 2, 5, 0.5
 
         for idx in valid_indices[1:]:
             curr_v, curr_d, curr_g = v_arr[idx], d_arr[idx], r_arr[idx]
@@ -570,7 +546,7 @@ if df_all is not None and not df_all.empty:
             pts_since_s = idx - last_s_idx
 
             if (delta_s >= delta_threshold and pts_since_s >= min_pts_step) or pts_since_s >= max_pts_step:
-                speed_labels[idx] = f"{curr_v:.0f}" if span_h >= 24 else f"{curr_v:.1f}"
+                speed_labels[idx] = f"{curr_v:.1f}"
                 labeled_speed_points.append({
                     "timestamp": t_arr[idx],
                     "velocita_plot_y": y_arr[idx],
@@ -582,7 +558,7 @@ if df_all is not None and not df_all.empty:
                 delta_g = abs(curr_g - last_g_val)
                 pts_since_g = idx - last_g_idx
                 if (delta_g >= delta_threshold and pts_since_g >= min_pts_step) or pts_since_g >= max_pts_step:
-                    gust_labels[idx] = f"{curr_g:.0f}" if span_h >= 24 else f"{curr_g:.1f}"
+                    gust_labels[idx] = f"{curr_g:.1f}"
                     last_g_val, last_g_idx = curr_g, idx
 
     df_plot_lines["speed_label"] = speed_labels
@@ -704,23 +680,20 @@ if df_all is not None and not df_all.empty:
 
         day_cursor += pd.Timedelta(days=1)
 
-    line_w = 1.3 if span_h > 24 else 2.0
-    gust_w = 1.1 if span_h > 24 else 1.4
-    marker_sz = 2.0 if span_h > 24 else 3.0
-
+    # Uniform 6h styling for lines, markers, and labels
     fig.add_trace(
         go.Scatter(
             x=df_plot_lines["timestamp"],
             y=df_plot_lines["raffica_plot_y"],
             text=df_plot_lines["gust_label"],
             textposition="top center",
-            textfont=dict(family="Arial, sans-serif", size=8.5 if span_h > 24 else 9.0, color="#b91c1c"),
+            textfont=dict(family="Arial, sans-serif", size=9.0, color="#b91c1c"),
             customdata=np.stack((df_plot_lines["raffica_bft"], df_plot_lines["raffica_knots"]), axis=-1),
             mode="lines+markers+text",
             name="Gust",
             connectgaps=True,
-            line=dict(color="#0f172a", width=gust_w, dash="dot"),
-            marker=dict(symbol="circle", size=marker_sz, color="#0f172a"),
+            line=dict(color="#0f172a", width=1.4, dash="dot"),
+            marker=dict(symbol="circle", size=3.0, color="#0f172a"),
             hovertemplate="<b>Gust:</b> %{customdata[0]:.1f} Bft (%{customdata[1]:.1f} kts)<extra></extra>",
         ),
         row=1,
@@ -733,20 +706,20 @@ if df_all is not None and not df_all.empty:
             y=df_plot_lines["velocita_plot_y"],
             text=df_plot_lines["speed_label"],
             textposition="bottom center",
-            textfont=dict(family="Arial, sans-serif", size=8.5 if span_h > 24 else 9.0, color="#0f172a"),
+            textfont=dict(family="Arial, sans-serif", size=9.0, color="#0f172a"),
             customdata=np.stack((df_plot_lines["velocita_bft"], df_plot_lines["velocita_knots"], df_plot_lines["direzione_deg"]), axis=-1),
             mode="lines+markers+text",
             name="Speed",
             connectgaps=True,
-            line=dict(color="#0f172a", width=line_w),
-            marker=dict(size=marker_sz, color="#0f172a"),
+            line=dict(color="#0f172a", width=2.0),
+            marker=dict(size=3.0, color="#0f172a"),
             hovertemplate="<b>Speed:</b> %{customdata[0]:.1f} Bft (%{customdata[1]:.1f} kts)<br><b>Dir:</b> %{customdata[2]:.0f} deg<extra></extra>",
         ),
         row=1,
         col=1,
     )
 
-    mini_arrow_len = 14 if span_h > 24 else 16
+    mini_arrow_len = 16
     for pt in labeled_speed_points:
         deg = pt["direzione_deg"]
         if pd.isna(deg) or pd.isna(pt["velocita_plot_y"]):
@@ -761,15 +734,15 @@ if df_all is not None and not df_all.empty:
             y=pt["velocita_plot_y"],
             xref="x1",
             yref="y1",
-            yshift=-18 if span_h > 24 else -20,
+            yshift=-20,
             ax=-dx,
             ay=dy,
             axref="pixel",
             ayref="pixel",
             showarrow=True,
             arrowhead=2,
-            arrowsize=1.1 if span_h > 24 else 1.2,
-            arrowwidth=1.1 if span_h > 24 else 1.2,
+            arrowsize=1.2,
+            arrowwidth=1.2,
             arrowcolor="#0f172a",
             opacity=0.9,
         )
@@ -781,7 +754,7 @@ if df_all is not None and not df_all.empty:
             mode="markers",
             name="Dir",
             connectgaps=False,
-            marker=dict(symbol="circle", size=2.0 if span_h > 24 else 2.5, color="#64748b"),
+            marker=dict(symbol="circle", size=2.5, color="#64748b"),
             customdata=df_plot_lines[["direzione_cardinal", "velocita_knots", "velocita_bft"]],
             hovertemplate="<b>Dir:</b> %{customdata[0]} (%{y:.0f} deg)<br><b>Speed:</b> %{customdata[2]:.1f} Bft<extra></extra>",
         ),
@@ -792,7 +765,7 @@ if df_all is not None and not df_all.empty:
     df_for_arrows = df_slice.sort_values("timestamp").reset_index(drop=True)
     df_for_arrows["arrow_angle"] = (df_for_arrows["direzione_deg"].fillna(0) + 180) % 360
 
-    target_arrow_count = 8 if span_h >= 720 else (10 if span_h >= 168 else (12 if span_h >= 72 else 16))
+    target_arrow_count = 16
     steady_step = max(4, len(df_for_arrows) // target_arrow_count)
     selected_indices = []
     if not df_for_arrows.empty:
@@ -807,14 +780,13 @@ if df_all is not None and not df_all.empty:
             delta_deg = abs((curr_deg - last_deg + 180) % 360 - 180)
             points_since_last = i - last_idx
 
-            angle_sens = 50.0 if span_h >= 720 else (40.0 if span_h > 24 else 30.0)
-            if delta_deg > angle_sens or points_since_last >= steady_step:
+            if delta_deg > 30.0 or points_since_last >= steady_step:
                 selected_indices.append(i)
                 last_idx = i
                 last_deg = curr_deg
 
     df_sub = df_for_arrows.iloc[selected_indices]
-    arrow_length_px = 24 if span_h > 24 else 28
+    arrow_length_px = 28
 
     for _, row_data in df_sub.iterrows():
         angle_deg = row_data["arrow_angle"]
@@ -839,15 +811,15 @@ if df_all is not None and not df_all.empty:
             ayref="pixel",
             showarrow=True,
             arrowhead=2,
-            arrowsize=1.4 if span_h > 24 else 1.6,
-            arrowwidth=1.1 if span_h > 24 else 1.3,
+            arrowsize=1.6,
+            arrowwidth=1.3,
             arrowcolor=arrow_color,
             opacity=0.9,
         )
 
     if has_temp:
-        m_size = 2.0 if span_h > 24 else 2.5
-        temp_l_width = 1.4 if span_h > 24 else 1.8
+        m_size = 2.5
+        temp_l_width = 1.8
 
         is_day_point = df_plot_lines["timestamp"].dt.hour.between(6, 18)
         point_colors = ["#eab308" if day else "#1e3a8a" for day in is_day_point]
@@ -920,9 +892,12 @@ if df_all is not None and not df_all.empty:
         fig.update_yaxes(
             title_text="",
             tickfont=dict(color="#0f172a", size=9),
-            showline=False,
+            ticksuffix="°",
+            showline=True,
+            linecolor="#cbd5e1",
             gridcolor="#cbd5e1",
             fixedrange=True,
+            automargin=False,
             row=3,
             col=1,
         )
@@ -963,11 +938,13 @@ if df_all is not None and not df_all.empty:
         range=[0, top_y_limit],
         tickvals=bft_stretched_vals,
         ticktext=bft_labels_compact,
-        tickfont=dict(color="#0f172a", size=9.5),
-        showline=False,
+        tickfont=dict(color="#0f172a", size=9),
+        showline=True,
+        linecolor="#cbd5e1",
         gridcolor="#cbd5e1",
         zerolinecolor="#cbd5e1",
         fixedrange=True,
+        automargin=False,
         row=1,
         col=1,
     )
@@ -977,10 +954,12 @@ if df_all is not None and not df_all.empty:
         range=[-35, 395],
         tickvals=[0, 90, 180, 270, 360],
         ticktext=["N", "E", "S", "W", "N"],
-        tickfont=dict(color="#0f172a", size=9.5),
-        showline=False,
+        tickfont=dict(color="#0f172a", size=9),
+        showline=True,
+        linecolor="#cbd5e1",
         gridcolor="#cbd5e1",
         fixedrange=True,
+        automargin=False,
         row=2,
         col=1,
     )
@@ -995,10 +974,10 @@ if df_all is not None and not df_all.empty:
         dtick_val = 6 * 3600 * 1000
         tick_format_str = "%H:%M<br>%a"
     elif span_h >= 24:
-        dtick_val = 6 * 3600 * 1000 if is_portrait_mode else 3 * 3600 * 1000
+        dtick_val = 6 * 3600 * 1000
         tick_format_str = "%H:%M"
     else:
-        dtick_val = 2 * 3600 * 1000 if is_portrait_mode else 1 * 3600 * 1000
+        dtick_val = 2 * 3600 * 1000
         tick_format_str = "%H:%M"
 
     fig.update_xaxes(
@@ -1032,7 +1011,7 @@ if df_all is not None and not df_all.empty:
         dragmode=False,
         hovermode="x unified",
         showlegend=False,
-        margin=dict(l=22, r=10, t=30, b=15),
+        margin=dict(l=38, r=4, t=30, b=15),
     )
 
     st.plotly_chart(
@@ -1056,7 +1035,12 @@ if df_all is not None and not df_all.empty:
 
     df_monthly, df_yearly = compute_period_stats(df_all)
 
-    tab_month, tab_year = st.tabs(["📅 Monthly", "📆 Yearly"])
+    stats_view = st.segmented_control(
+        "Period",
+        options=["📅 Monthly", "📆 Yearly"],
+        default="📅 Monthly",
+        label_visibility="collapsed",
+    )
 
     col_cfg = {
         "Peak Mean (kts)": st.column_config.NumberColumn(format="%.1f"),
@@ -1065,10 +1049,9 @@ if df_all is not None and not df_all.empty:
         "Min Temp (C)": st.column_config.NumberColumn(format="%.1f"),
     }
 
-    with tab_month:
-        st.dataframe(df_monthly, use_container_width=True, column_config=col_cfg)
-
-    with tab_year:
+    if stats_view == "📆 Yearly":
         st.dataframe(df_yearly, use_container_width=True, column_config=col_cfg)
+    else:
+        st.dataframe(df_monthly, use_container_width=True, column_config=col_cfg)
 else:
     st.info("No data file found yet.")
