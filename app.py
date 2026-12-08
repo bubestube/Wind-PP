@@ -73,9 +73,7 @@ def resample_wind_circular(df_slice, rule):
     deg = (np.rad2deg(ang) + 360.0) % 360.0
     df_interp["direzione_deg"] = deg
     df_interp = df_interp.drop(columns=["_sin", "_cos"]).reset_index()
-    df_interp["direzione_cardinal"] = deg_to_cardinal_vec(
-        df_interp["direzione_deg"]
-    )
+    df_interp["direzione_cardinal"] = deg_to_cardinal_vec(df_interp["direzione_deg"])
     return df_interp
 
 
@@ -112,30 +110,15 @@ def get_wg_badge(val):
 CUSTOM_CSS = (
     "<style>"
     ".stApp { background-color: #f8fafc; color: #1e293b; }"
-    ".wg-card { background: #ffffff; border: 1px solid #e2e8f0; "
-    "border-radius: 8px; padding: 12px 16px; "
-    "box-shadow: 0 1px 3px rgba(0,0,0,0.05); text-align: center; }"
-    ".wg-card-title { font-size: 0.8rem; font-weight: 600; "
-    "text-transform: uppercase; color: #64748b; margin-bottom: 4px; }"
-    ".wg-card-val { font-size: 1.6rem; font-weight: 700; "
-    "font-family: monospace; }"
-    "div.stButton > button { background-color: #ffffff !important; "
-    "color: #0f172a !important; border: 1px solid #cbd5e1 !important; "
-    "border-radius: 6px !important; font-weight: 600 !important; }"
-    "div.stButton > button:hover { background-color: #f8fafc !important; "
-    "border-color: #94a3b8 !important; color: #0284c7 !important; }"
-    "div.stButton > button p, div.stButton > button span { "
-    "color: inherit !important; }"
-    "div[data-testid=\"stSelectbox\"] label p { "
-    "color: #475569 !important; font-weight: 600 !important; }"
-    "div[data-testid=\"stSelectbox\"] div[role=\"combobox\"] { "
-    "background-color: #f1f5f9 !important; color: #0f172a !important; "
-    "border-color: #cbd5e1 !important; border-radius: 6px !important; }"
-    ".slider-month-pill { display: inline-flex; align-items: center; "
-    "gap: 6px; background-color: #ffffff; border: 1px solid #cbd5e1; "
-    "border-radius: 20px; padding: 4px 14px; font-size: 0.90rem; "
-    "font-weight: 600; color: #0f172a; margin-bottom: 4px; "
-    "box-shadow: 0 1px 2px rgba(0,0,0,0.04); }"
+    ".wg-card { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 8px; padding: 12px 16px; box-shadow: 0 1px 3px rgba(0,0,0,0.05); text-align: center; }"
+    ".wg-card-title { font-size: 0.8rem; font-weight: 600; text-transform: uppercase; color: #64748b; margin-bottom: 4px; }"
+    ".wg-card-val { font-size: 1.6rem; font-weight: 700; font-family: monospace; }"
+    "div.stButton > button { background-color: #ffffff !important; color: #0f172a !important; border: 1px solid #cbd5e1 !important; border-radius: 6px !important; font-weight: 600 !important; }"
+    "div.stButton > button:hover { background-color: #f8fafc !important; border-color: #94a3b8 !important; color: #0284c7 !important; }"
+    "div.stButton > button p, div.stButton > button span { color: inherit !important; }"
+    "div[data-testid=\"stSelectbox\"] label p { color: #475569 !important; font-weight: 600 !important; }"
+    "div[data-testid=\"stSelectbox\"] div[role=\"combobox\"] { background-color: #f1f5f9 !important; color: #0f172a !important; border-color: #cbd5e1 !important; border-radius: 6px !important; }"
+    ".slider-month-pill { display: inline-flex; align-items: center; gap: 6px; background-color: #ffffff; border: 1px solid #cbd5e1; border-radius: 20px; padding: 4px 14px; font-size: 0.90rem; font-weight: 600; color: #0f172a; margin-bottom: 4px; box-shadow: 0 1px 2px rgba(0,0,0,0.04); }"
     "</style>"
 )
 st.markdown(CUSTOM_CSS, unsafe_allow_html=True)
@@ -152,10 +135,8 @@ def load_all_records(csv_path):
         if df.empty or "timestamp" not in df.columns:
             return None
         df["timestamp"] = pd.to_datetime(df["timestamp"])
-        df = df.drop_duplicates(subset=["timestamp"])
-        df = df.sort_values("timestamp").reset_index(drop=True)
-        df = df[df["timestamp"] >= "2026-08-27 13:11:00"]
-        df = df.reset_index(drop=True)
+        df = df.drop_duplicates(subset=["timestamp"]).sort_values("timestamp").reset_index(drop=True)
+        df = df[df["timestamp"] >= "2026-08-27 13:11:00"].reset_index(drop=True)
         return df if not df.empty else None
     except Exception:
         return None
@@ -163,10 +144,7 @@ def load_all_records(csv_path):
 
 @st.cache_data(ttl=60, show_spinner=False)
 def build_wind_figure(df_slice, v_start, v_end, span_h):
-    has_temp = (
-        "temperatura_c" in df_slice.columns
-        and df_slice["temperatura_c"].notnull().any()
-    )
+    has_temp = "temperatura_c" in df_slice.columns and df_slice["temperatura_c"].notnull().any()
     df_plot = df_slice.sort_values("timestamp").reset_index(drop=True)
 
     max_obs_y = df_plot["raffica_plot_y"].dropna().max()
@@ -187,8 +165,7 @@ def build_wind_figure(df_slice, v_start, v_end, span_h):
         speed_labels[f_idx] = f"{v_arr[f_idx]:.1f}"
         speed_arrow_indices.append(f_idx)
 
-        last_s_val = v_arr[f_idx]
-        last_s_idx = f_idx
+        last_s_val, last_s_idx = v_arr[f_idx], f_idx
         last_g_val = r_arr[f_idx] if not np.isnan(r_arr[f_idx]) else -999.0
         last_g_idx = f_idx
 
@@ -202,33 +179,21 @@ def build_wind_figure(df_slice, v_start, v_end, span_h):
             min_step, max_step, delta_thr = 2, 8, 1.0
 
         for idx in valid_indices[1:]:
-            curr_v = v_arr[idx]
-            curr_g = r_arr[idx]
+            curr_v, curr_g = v_arr[idx], r_arr[idx]
             step_s = idx - last_s_idx
-            cond_s = abs(curr_v - last_s_val) >= delta_thr and step_s >= min_step
-            if cond_s or step_s >= max_step:
+            if (abs(curr_v - last_s_val) >= delta_thr and step_s >= min_step) or step_s >= max_step:
                 speed_labels[idx] = f"{curr_v:.1f}"
                 speed_arrow_indices.append(idx)
-                last_s_val = curr_v
-                last_s_idx = idx
+                last_s_val, last_s_idx = curr_v, idx
 
             if not np.isnan(curr_g):
                 step_g = idx - last_g_idx
-                cond_g = (
-                    abs(curr_g - last_g_val) >= delta_thr
-                    and step_g >= min_step
-                )
-                if cond_g or step_g >= max_step:
+                if (abs(curr_g - last_g_val) >= delta_thr and step_g >= min_step) or step_g >= max_step:
                     gust_labels[idx] = f"{curr_g:.1f}"
-                    last_g_val = curr_g
-                    last_g_idx = idx
+                    last_g_val, last_g_idx = curr_g, idx
 
-    if has_temp:
-        subplot_titles = ("", "<b>Wind direction</b>", "<b>Temperature (C)</b>")
-        row_heights = [0.58, 0.24, 0.18]
-    else:
-        subplot_titles = ("", "<b>Wind direction</b>")
-        row_heights = [0.68, 0.32]
+    subplot_titles = ("", "<b>Wind direction</b>", "<b>Temperature (C)</b>") if has_temp else ("", "<b>Wind direction</b>")
+    row_heights = [0.58, 0.24, 0.18] if has_temp else [0.68, 0.32]
 
     fig = make_subplots(
         rows=3 if has_temp else 2,
@@ -259,20 +224,10 @@ def build_wind_figure(df_slice, v_start, v_end, span_h):
     )
 
     # 2. Inverted White Mask Above Gust Line
-    x_mask = (
-        [v_start]
-        + df_plot["timestamp"].tolist()
-        + [v_end, v_end, v_start]
-    )
-    y_mask = (
-        [df_plot["raffica_plot_y"].iloc[0]]
-        + df_plot["raffica_plot_y"].tolist()
-        + [
-            df_plot["raffica_plot_y"].iloc[-1],
-            top_y_limit * 1.05,
-            top_y_limit * 1.05,
-        ]
-    )
+    x_mask = [v_start] + df_plot["timestamp"].tolist() + [v_end, v_end, v_start]
+    y_mask = [df_plot["raffica_plot_y"].iloc[0]] + df_plot["raffica_plot_y"].tolist() + [
+        df_plot["raffica_plot_y"].iloc[-1], top_y_limit * 1.05, top_y_limit * 1.05
+    ]
     fig.add_trace(
         go.Scatter(
             x=x_mask,
@@ -337,25 +292,14 @@ def build_wind_figure(df_slice, v_start, v_end, span_h):
             y=df_plot["raffica_plot_y"],
             text=gust_labels,
             textposition="top center",
-            textfont=dict(
-                family="Arial, sans-serif", size=f_size, color="#b91c1c"
-            ),
-            customdata=np.column_stack(
-                (df_plot["raffica_bft"], df_plot["raffica_knots"])
-            ),
+            textfont=dict(family="Arial, sans-serif", size=f_size, color="#b91c1c"),
+            customdata=np.column_stack((df_plot["raffica_bft"], df_plot["raffica_knots"])),
             mode="lines+markers+text",
             name="Gust (Raffica)",
             connectgaps=True,
-            line=dict(
-                color="#0f172a",
-                width=1.4 if span_h >= 720 else 1.6,
-                dash="dot",
-            ),
+            line=dict(color="#0f172a", width=1.4 if span_h >= 720 else 1.6, dash="dot"),
             marker=dict(symbol="circle", size=m_size, color="#0f172a"),
-            hovertemplate=(
-                "<b>Gust:</b> %{customdata[0]:.1f} Bft "
-                "(%{customdata[1]:.1f} kts)<extra></extra>"
-            ),
+            hovertemplate="<b>Gust:</b> %{customdata[0]:.1f} Bft (%{customdata[1]:.1f} kts)<extra></extra>",
         ),
         row=1,
         col=1,
@@ -367,26 +311,14 @@ def build_wind_figure(df_slice, v_start, v_end, span_h):
             y=df_plot["velocita_plot_y"],
             text=speed_labels,
             textposition="bottom center",
-            textfont=dict(
-                family="Arial, sans-serif", size=f_size, color="#0f172a"
-            ),
-            customdata=np.column_stack(
-                (
-                    df_plot["velocita_bft"],
-                    df_plot["velocita_knots"],
-                    df_plot["direzione_deg"],
-                )
-            ),
+            textfont=dict(family="Arial, sans-serif", size=f_size, color="#0f172a"),
+            customdata=np.column_stack((df_plot["velocita_bft"], df_plot["velocita_knots"], df_plot["direzione_deg"])),
             mode="lines+markers+text",
             name="Wind Speed (Avg)",
             connectgaps=True,
             line=dict(color="#0f172a", width=1.8 if span_h >= 720 else 2.2),
             marker=dict(symbol="circle", size=m_size, color="#0f172a"),
-            hovertemplate=(
-                "<b>Speed:</b> %{customdata[0]:.1f} Bft "
-                "(%{customdata[1]:.1f} kts)<br>"
-                "<b>Dir:</b> %{customdata[2]:.0f} deg<extra></extra>"
-            ),
+            hovertemplate="<b>Speed:</b> %{customdata[0]:.1f} Bft (%{customdata[1]:.1f} kts)<br><b>Dir:</b> %{customdata[2]:.0f} deg<extra></extra>",
         ),
         row=1,
         col=1,
@@ -394,9 +326,7 @@ def build_wind_figure(df_slice, v_start, v_end, span_h):
 
     # 5. Single Batched Vector Trace for Subplot 1 Mini-Arrows
     if speed_arrow_indices:
-        df_mini = df_plot.iloc[speed_arrow_indices].dropna(
-            subset=["direzione_deg", "velocita_plot_y"]
-        )
+        df_mini = df_plot.iloc[speed_arrow_indices].dropna(subset=["direzione_deg", "velocita_plot_y"])
         fig.add_trace(
             go.Scatter(
                 x=df_mini["timestamp"],
@@ -423,14 +353,117 @@ def build_wind_figure(df_slice, v_start, v_end, span_h):
             y=df_plot["direzione_deg"],
             mode="markers",
             name="Direction",
-            marker=dict(
-                symbol="circle",
-                size=2.5 if span_h >= 720 else 3.2,
-                color="#64748b",
+            marker=dict(symbol="circle", size=2.5 if span_h >= 720 else 3.2, color="#64748b"),
+            customdata=np.column_stack((df_plot["direzione_cardinal"], df_plot["velocita_knots"], df_plot["velocita_bft"])),
+            hovertemplate="<b>Direction:</b> %{customdata[0]} (%{y:.0f} deg)<br><b>Speed:</b> %{customdata[2]:.1f} Bft (%{customdata[1]:.1f} kts)<extra></extra>",
+        ),
+        row=2,
+        col=1,
+    )
+
+    target_arrows = 14 if span_h >= 720 else (18 if span_h >= 72 else 25)
+    steady_step = max(3, n_pts // target_arrows)
+    angle_sens = 45.0 if span_h >= 720 else (35.0 if span_h >= 72 else 20.0)
+    deg_arr = df_plot["direzione_deg"].to_numpy()
+
+    dir_indices = []
+    if n_pts > 0:
+        dir_indices.append(0)
+        last_i, last_d = 0, deg_arr[0]
+        for i in range(1, n_pts):
+            cd = deg_arr[i]
+            if np.isnan(cd):
+                continue
+            diff_deg = abs((cd - last_d + 180.0) % 360.0 - 180.0)
+            if np.isnan(last_d) or diff_deg > angle_sens or (i - last_i) >= steady_step:
+                dir_indices.append(i)
+                last_i, last_d = i, cd
+
+    if dir_indices:
+        df_sub = df_plot.iloc[dir_indices].dropna(subset=["direzione_deg"])
+        arrow_colors = np.where(df_sub["velocita_knots"].fillna(0) >= 18.0, "#16a34a", "#dc2626")
+        fig.add_trace(
+            go.Scatter(
+                x=df_sub["timestamp"],
+                y=df_sub["direzione_deg"],
+                mode="markers",
+                marker=dict(
+                    symbol="arrow",
+                    size=16,
+                    angle=(df_sub["direzione_deg"] + 180.0) % 360.0,
+                    color=arrow_colors,
+                    line=dict(width=1.0, color=arrow_colors),
+                ),
+                hoverinfo="skip",
+                showlegend=False,
             ),
-            customdata=np.column_stack(
-                (
-                    df_plot["direzione_cardinal"],
-                    df_plot["velocita_knots"],
-                    df_plot["velocita_bft"],
-                )
+            row=2,
+            col=1,
+        )
+
+    # 7. Subplot 3: Vectorized Day and Night Temperature Segmentation
+    if has_temp:
+        t_m_size = 2.5 if span_h >= 720 else (3.5 if span_h >= 72 else 4.0)
+        l_width = 1.8 if span_h >= 720 else 2.2
+        hours = df_plot["timestamp"].dt.hour.to_numpy()
+        is_day = (hours >= 6) & (hours < 19)
+
+        y_temp = df_plot["temperatura_c"].to_numpy(dtype=float)
+        y_day = np.where(is_day, y_temp, np.nan)
+        y_night = np.where(~is_day, y_temp, np.nan)
+        transitions = np.flatnonzero(is_day[:-1] != is_day[1:])
+        for idx in transitions:
+            if is_day[idx]:
+                y_day[idx + 1] = y_temp[idx + 1]
+            else:
+                y_night[idx + 1] = y_temp[idx + 1]
+
+        fig.add_trace(
+            go.Scatter(
+                x=df_plot["timestamp"],
+                y=y_day,
+                mode="lines",
+                line=dict(color="#eab308", width=l_width),
+                connectgaps=False,
+                hoverinfo="skip",
+                showlegend=False,
+            ),
+            row=3,
+            col=1,
+        )
+
+        fig.add_trace(
+            go.Scatter(
+                x=df_plot["timestamp"],
+                y=y_night,
+                mode="lines",
+                line=dict(color="#1e3a8a", width=l_width),
+                connectgaps=False,
+                hoverinfo="skip",
+                showlegend=False,
+            ),
+            row=3,
+            col=1,
+        )
+
+        fig.add_trace(
+            go.Scatter(
+                x=df_plot["timestamp"],
+                y=df_plot["temperatura_c"],
+                mode="markers",
+                name="Temperature (C)",
+                marker=dict(size=t_m_size, color=np.where(is_day, "#eab308", "#1e3a8a")),
+                hovertemplate="<b>Temp:</b> %{y:.1f} C<extra></extra>",
+            ),
+            row=3,
+            col=1,
+        )
+
+        fig.update_yaxes(
+            title_text="<b>C</b>",
+            title_font=dict(color="#0f172a", size=12),
+            tickfont=dict(color="#0f172a", size=11),
+            showline=False,
+            gridcolor="#cbd5e1",
+            fixedrange=True,
+            row=3,
