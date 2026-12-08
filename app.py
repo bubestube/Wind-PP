@@ -262,16 +262,6 @@ def compute_period_stats(df):
     return summarize_group("year_month"), summarize_group("year")
 
 
-def format_stats_for_mobile(df_in):
-    df_disp = df_in.copy()
-    df_disp.index.name = "Period"
-    df_disp = df_disp.reset_index()
-    for col in ["Peak Mean (kts)", "Peak Gust (kts)", "Max Temp (C)", "Min Temp (C)"]:
-        if col in df_disp.columns:
-            df_disp[col] = df_disp[col].map(lambda x: f"{x:.1f}" if pd.notnull(x) else "-")
-    return df_disp
-
-
 df_all = load_all_records(CSV_FILE)
 
 if df_all is not None and not df_all.empty:
@@ -1068,10 +1058,17 @@ if df_all is not None and not df_all.empty:
 
     tab_month, tab_year = st.tabs(["📅 Monthly", "📆 Yearly"])
 
+    col_cfg = {
+        "Peak Mean (kts)": st.column_config.NumberColumn(format="%.1f"),
+        "Peak Gust (kts)": st.column_config.NumberColumn(format="%.1f"),
+        "Max Temp (C)": st.column_config.NumberColumn(format="%.1f"),
+        "Min Temp (C)": st.column_config.NumberColumn(format="%.1f"),
+    }
+
     with tab_month:
-        st.table(format_stats_for_mobile(df_monthly))
+        st.dataframe(df_monthly, use_container_width=True, column_config=col_cfg)
 
     with tab_year:
-        st.table(format_stats_for_mobile(df_yearly))
+        st.dataframe(df_yearly, use_container_width=True, column_config=col_cfg)
 else:
     st.info("No data file found yet.")
