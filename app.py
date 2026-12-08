@@ -216,7 +216,7 @@ st.markdown(
     div[data-testid="stPlotlyChart"] > div {
         padding-left: 0 !important;
         padding-right: 0 !important;
-        margin-left: -6px !important;
+        margin-left: 0 !important;
         margin-right: 0 !important;
     }
     </style>
@@ -993,7 +993,7 @@ if df_all is not None and not df_all.empty:
         dragmode=False,
         hovermode="x unified",
         showlegend=False,
-        margin=dict(l=28, r=4, t=30, b=15),
+        margin=dict(l=38, r=4, t=30, b=15),
     )
 
     st.plotly_chart(
