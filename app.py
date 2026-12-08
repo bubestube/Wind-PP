@@ -212,10 +212,11 @@ st.markdown(
     div[data-testid="stHorizontalBlock"]:has(.mobile-nav-btn) div[data-testid="stButton"] {
         width: 100% !important;
     }
-    div[data-testid="stPlotlyChart"] {
+    div[data-testid="stPlotlyChart"],
+    div[data-testid="stPlotlyChart"] > div {
         padding-left: 0 !important;
         padding-right: 0 !important;
-        margin-left: 0 !important;
+        margin-left: -6px !important;
         margin-right: 0 !important;
     }
     </style>
@@ -878,6 +879,7 @@ if df_all is not None and not df_all.empty:
             linecolor="#cbd5e1",
             gridcolor="#cbd5e1",
             fixedrange=True,
+            automargin=False,
             row=3,
             col=1,
         )
@@ -924,6 +926,7 @@ if df_all is not None and not df_all.empty:
         gridcolor="#cbd5e1",
         zerolinecolor="#cbd5e1",
         fixedrange=True,
+        automargin=False,
         row=1,
         col=1,
     )
@@ -938,6 +941,7 @@ if df_all is not None and not df_all.empty:
         linecolor="#cbd5e1",
         gridcolor="#cbd5e1",
         fixedrange=True,
+        automargin=False,
         row=2,
         col=1,
     )
@@ -989,7 +993,7 @@ if df_all is not None and not df_all.empty:
         dragmode=False,
         hovermode="x unified",
         showlegend=False,
-        margin=dict(l=30, r=4, t=30, b=15),
+        margin=dict(l=28, r=4, t=30, b=15),
     )
 
     st.plotly_chart(
